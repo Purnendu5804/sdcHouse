@@ -1,65 +1,19 @@
 "use client";
 
 import { io, Socket } from "socket.io-client";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import Lobby from "./components/Lobby";
-import GameBoard, { MapObject } from "./components/GameBoard";
+import GameBoard from "./components/GameBoard";
 import ChatBox, { ChatMessage } from "./components/ChatBox";
 import PlayerList from "./components/PlayerList"; // Make sure to create this component!
 import { calculateDistance } from "./utils/distance";
-import { useBoard } from "./hooks/useBoard";
 import { useWebRTC } from "./hooks/useWebRTC";
 import Auth from "./components/Auth";
 import { LogOut } from "lucide-react";
-//constants for out room physics
-const BOARD_WIDTH = typeof window !== 'undefined' ? window.innerWidth : 1470;
-const BOARD_HEIGHT = typeof window !== 'undefined' ? window.innerHeight : 800;
-const DOT_SIZE = 25;
-const STEP_SIZE = 25;
+import type { Direction, PlayerPosition } from "./game/types";
 
-const PROXIMITY_THRESHOLD = 35;
-
-export const MAP_OBJECTS: MapObject[] = [
-  // center meeting table
-  { id: 'center_table', x: 685, y: 350, width: 100, height: 100, type: 'wall', src: '/sprites/Big-Round-Table.png' },
-
-  // dept1 ke liye
-  { id: 'desk_tl1', x: 100, y: 150, width: 125, height: 75, type: 'table', src: '/sprites/Desk.png' },
-  { id: 'desk_tl2', x: 250, y: 150, width: 125, height: 75, type: 'table', src: '/sprites/Desk.png' },
-  { id: 'plant_tl', x: 40, y: 150, width: 50, height: 100, type: 'wall', src: '/sprites/Big-Plant.png' },
-  { id: 'plant_tl_small', x: 385, y: 150, width: 40, height: 80, type: 'wall', src: '/sprites/Small-Plant.png' },
-
-  // dept2 ke liye
-  { id: 'desk_tr1', x: 1100, y: 150, width: 125, height: 75, type: 'table', src: '/sprites/Desk.png' },
-  { id: 'desk_tr2', x: 1250, y: 150, width: 125, height: 75, type: 'table', src: '/sprites/Desk.png' },
-  { id: 'shelf_tr', x: 1385, y: 125, width: 75, height: 125, type: 'wall', src: '/sprites/Bookshelf.png' },
-  { id: 'plant_tr', x: 1040, y: 150, width: 50, height: 100, type: 'wall', src: '/sprites/Big-Plant.png' },
-
-  // dept3 ke liye
-  { id: 'desk_bl1', x: 100, y: 550, width: 125, height: 75, type: 'table', src: '/sprites/Desk.png' },
-  { id: 'desk_bl2', x: 250, y: 550, width: 125, height: 75, type: 'table', src: '/sprites/Desk.png' },
-  { id: 'bin_bl', x: 385, y: 575, width: 50, height: 50, type: 'wall', src: '/sprites/Bin.png' },
-  { id: 'plant_bl', x: 40, y: 550, width: 50, height: 100, type: 'wall', src: '/sprites/Big-Plant.png' },
-
-  // dept4 ke liye
-  { id: 'desk_br1', x: 1100, y: 550, width: 125, height: 75, type: 'table', src: '/sprites/Desk.png' },
-  { id: 'desk_br2', x: 1250, y: 550, width: 125, height: 75, type: 'table', src: '/sprites/Desk.png' },
-  { id: 'plant_br', x: 1385, y: 550, width: 50, height: 100, type: 'wall', src: '/sprites/Big-Plant.png' },
-  { id: 'plant_br_small', x: 1040, y: 550, width: 40, height: 80, type: 'wall', src: '/sprites/Small-Plant.png' },
-
-  // coffee/water station
-  { id: 'coffee_1', x: 685, y: 50, width: 50, height: 75, type: 'wall', src: '/sprites/Coffee-Machine.png' },
-  { id: 'water_1', x: 745, y: 50, width: 50, height: 100, type: 'wall', src: '/sprites/Water-Dispenser.png' },
-  { id: 'plant_coffee', x: 810, y: 50, width: 50, height: 100, type: 'wall', src: '/sprites/Big-Plant.png' },
-
-  // waiting/lounge
-  { id: 'sofa_wait', x: 660, y: 650, width: 150, height: 75, type: 'wall', src: '/sprites/Big-Sofa.png' },
-  { id: 'papers_wait', x: 715, y: 730, width: 40, height: 40, type: 'rug', src: '/sprites/Papers.png' },
-  { id: 'plant_lounge', x: 820, y: 650, width: 40, height: 80, type: 'wall', src: '/sprites/Small-Plant.png' }
-];
-
-type PlayerPosition = { x: number, y: number, username?: string, avatarId?: string, direction?: string, isMoving: boolean };
+const PROXIMITY_THRESHOLD = 80;
 
 export default function Home() {
   const [isConnected, setIsConnected] = useState<boolean>(false);
@@ -162,18 +116,20 @@ export default function Home() {
 
 
 
-  // keyboard logic
-  const { position, direction, isMoving } = useBoard({
-    BOARD_WIDTH,
-    BOARD_HEIGHT,
-    STEP_SIZE,
-    DOT_SIZE,
-    hasJoined,
-    mapObjects: MAP_OBJECTS,
-    onMove: (newPos) => {
+  const [position, setPosition] = useState<{ x: number; y: number }>({ x: 705, y: 500 });
+
+  const handlePhaserMove = useCallback(
+    (newPos: { x: number; y: number; direction: Direction; isMoving: boolean }) => {
       socketRef.current?.emit("move", newPos);
-    }
-  });
+    },
+    []
+  );
+
+  const handlePhaserPositionChange = useCallback((newPos: { x: number; y: number }) => {
+    setPosition((prev) =>
+      prev.x === newPos.x && prev.y === newPos.y ? prev : newPos
+    );
+  }, []);
 
 
 
@@ -296,18 +252,14 @@ export default function Home() {
 
         /* 2. THE METAVERSE (MAIN UI) */
         <>
-          {/* Base Layer: The Game Board fills the screen */}
-          <div className="absolute inset-0 z-0 overflow-auto bg-[#0f172a]">
+          {/* Base Layer: The Phaser Game Canvas fills the screen */}
+          <div className="absolute inset-0 z-0 overflow-hidden bg-[#0f172a]">
             <GameBoard
-              position={position}
-              direction={direction}
-              isMoving={isMoving}
               otherPlayers={otherPlayers}
               username={username}
-              boardHeight={BOARD_HEIGHT}
-              boardWidth={BOARD_WIDTH}
               avatarId={selectedAvatar}
-              mapObjects={MAP_OBJECTS}
+              onMove={handlePhaserMove}
+              onPositionChange={handlePhaserPositionChange}
             />
           </div>
 

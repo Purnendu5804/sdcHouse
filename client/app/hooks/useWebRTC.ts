@@ -6,7 +6,7 @@ import { eventNames, off } from "process";
 
 export type PlayerPosition = {x : number ; y : number ; username?: string};
 
-const PROXIMITY_THRESHOLD =35;
+const PROXIMITY_THRESHOLD = 80;
 
 interface useWebRTCProps {
     socketRef : MutableRefObject<Socket | null>;

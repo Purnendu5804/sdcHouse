@@ -35,11 +35,12 @@ io.on('connection' , (socket) => {
   socket.on('join', (userData) => {
     const isObject = typeof userData === "object";
     players[socket.id] = {
-      x : 0,
-      y : 0,
+      x : 705,
+      y : 500,
       username : isObject ? userData.username : userData,
       avatarId : isObject ? userData.avatarId : "avatar_1",
-      direction: 'down' //default direction
+      direction: 'down', //default direction
+      isMoving: false
     };
     io.emit('stateUpdate' , players);
     console.log(`${userData.username} joined sdcHouse `)
@@ -56,7 +57,8 @@ io.on('connection' , (socket) => {
         ...players[socket.id],
         x : newPosition.x,
         y : newPosition.y,
-        direction : newPosition.direction || players[socket.id].direction
+        direction : newPosition.direction || players[socket.id].direction,
+        isMoving : Boolean(newPosition.isMoving)
       };
       io.emit('stateUpdate' , players)
     }
